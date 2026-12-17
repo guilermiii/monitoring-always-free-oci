@@ -12,6 +12,13 @@ import {
   RefreshCw,
   ShieldAlert,
   Lock,
+  Boxes,
+  Package,
+  Archive,
+  KeyRound,
+  FileBadge,
+  Bell,
+  Waypoints,
 } from 'lucide-react';
 import Header from './components/Header';
 import MetricCard from './components/MetricCard';
@@ -56,9 +63,28 @@ function Dashboard() {
   const [summary, setSummary] = useState(null);
   const [instances, setInstances] = useState([]);
   const [volumes, setVolumes] = useState([]);
-  const [networkInv, setNetworkInv] = useState({ vcns: [], public_ips: [], unassigned_ips: [], load_balancers: [] });
+  const [networkInv, setNetworkInv] = useState({
+    vcns: [],
+    public_ips: [],
+    unassigned_ips: [],
+    load_balancers: [],
+    gateways: [],
+    subnets: [],
+    bastions: [],
+    ipsec_connections: [],
+  });
   const [databaseInv, setDatabaseInv] = useState([]);
-  const [activeTab, setActiveTab] = useState('instances');
+  const [kubernetesInv, setKubernetesInv] = useState({ clusters: [], node_pools: [], ocir_repositories: [] });
+  const [storageExtras, setStorageExtras] = useState({ volume_backups: [], buckets: [] });
+  const [databaseExtras, setDatabaseExtras] = useState({ nosql_tables: [], mysql_systems: [] });
+  const [securityExtrasInv, setSecurityExtrasInv] = useState({
+    vaults: [],
+    secrets: [],
+    certificates: [],
+    alarms: [],
+    notification_topics: [],
+  });
+  const [activeTab, setActiveTab] = useState('catalog');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -68,12 +94,26 @@ function Dashboard() {
   const fetchData = async () => {
     try {
       setError(null);
-      const [sumRes, volRes, netRes, dbRes, instRes] = await Promise.all([
+      const [
+        sumRes,
+        volRes,
+        netRes,
+        dbRes,
+        instRes,
+        k8sRes,
+        stExtRes,
+        dbExtRes,
+        secRes,
+      ] = await Promise.all([
         fetch('/api/v1/summary'),
         fetch('/api/v1/storage/volumes'),
         fetch('/api/v1/network/inventory'),
         fetch('/api/v1/database/inventory'),
         fetch('/api/v1/compute/instances'),
+        fetch('/api/v1/kubernetes/inventory'),
+        fetch('/api/v1/storage/extras'),
+        fetch('/api/v1/database/extras'),
+        fetch('/api/v1/security/inventory'),
       ]);
 
       if (!sumRes.ok) {
@@ -82,22 +122,14 @@ function Dashboard() {
       const sumData = await sumRes.json();
       setSummary(sumData);
 
-      if (volRes.ok) {
-        const volData = await volRes.json();
-        setVolumes(volData);
-      }
-      if (netRes.ok) {
-        const netData = await netRes.json();
-        setNetworkInv(netData);
-      }
-      if (dbRes.ok) {
-        const dbData = await dbRes.json();
-        setDatabaseInv(dbData);
-      }
-      if (instRes.ok) {
-        const instData = await instRes.json();
-        setInstances(instData);
-      }
+      if (volRes.ok) setVolumes(await volRes.json());
+      if (netRes.ok) setNetworkInv(await netRes.json());
+      if (dbRes.ok) setDatabaseInv(await dbRes.json());
+      if (instRes.ok) setInstances(await instRes.json());
+      if (k8sRes.ok) setKubernetesInv(await k8sRes.json());
+      if (stExtRes.ok) setStorageExtras(await stExtRes.json());
+      if (dbExtRes.ok) setDatabaseExtras(await dbExtRes.json());
+      if (secRes.ok) setSecurityExtrasInv(await secRes.json());
     } catch (err) {
       console.error(err);
       setError(err.message || 'Falha ao conectar à API');
@@ -110,7 +142,7 @@ function Dashboard() {
   const handleSyncClick = async () => {
     if (!isAdmin) {
       setSyncWarning(
-        'A sincronização direta contra as APIs da Oracle Cloud é restrita ao administrador para proteger as cotas da nuvem. O dashboard é atualizado automaticamente a cada 10 minutos.'
+        'A sincronização direta contra as APIs da Oracle Cloud é restrita ao administrador para proteger as cotas da nuvem. O dashboard é atualizado automaticamente a cada 20 minutos.'
       );
       setIsLoginModalOpen(true);
       return;
@@ -157,7 +189,6 @@ function Dashboard() {
     }
   };
 
-  // Se o usuário não for administrador e a rota for a tela de bloqueio, exibe a Trava de Acesso
   if (!isAdmin && viewMode === 'gate') {
     return (
       <LockScreen
@@ -180,19 +211,53 @@ function Dashboard() {
     );
   }
 
-  // Quotas & Metrics extraction
+  // Quotas & Metrics extraction (OCI Always Free 2026 defaults)
   const blockStorage = summary?.storage?.block_storage || {};
   const objectStorage = summary?.storage?.object_storage || {};
   const computeAmpere = summary?.compute?.ampere_a1 || {};
   const computeMicro = summary?.compute?.amd_micro || {};
+  const ampereLimitOcpus = computeAmpere.limit_ocpus || 2;
+  const ampereLimitMem = computeAmpere.limit_memory_gb || 12;
+  const objTotalGb = objectStorage.total_gb ?? ((objectStorage.standard_gb || 0) + (objectStorage.archive_gb || 0));
+  const objLimitTotalGb = objectStorage.limit_total_gb || 20;
+  const objTotalPct = objectStorage.total_percentage ?? ((objTotalGb / objLimitTotalGb) * 100);
+
   const networking = summary?.networking || {};
   const vcn = networking.vcn || { active_vcns: 0, limit_vcns: 2, percentage: 0, status: 'safe' };
   const publicIp = networking.public_ip || { reserved_count: 0, reserved_limit: 1, unassigned_reserved_count: 0, ephemeral_count: 0, total_active_ips: 0, percentage: 0, status: 'safe' };
-  const loadBalancer = networking.load_balancer || { flexible_lb_count: 0, limit_flexible_lb: 1, nlb_count: 0, limit_nlb: 1, status: 'safe' };
+  const loadBalancer = networking.load_balancer || { flexible_lb_count: 0, limit_flexible_lb: 1, nlb_count: 0, limit_nlb: 1, non_compliant_count: 0, status: 'safe' };
   const bastion = networking.bastion || { active_bastions: 0, limit_bastions: 2, percentage: 0, status: 'safe' };
+  const gateways = networking.gateways || { internet_gateways: 0, nat_gateways: 0, service_gateways: 0, subnets_count: 0, ipsec_connections: 0, limit_ipsec_connections: 50, ipsec_percentage: 0, status: 'safe' };
+
   const database = summary?.database?.autonomous_database || { active_count: 0, limit_count: 2, allocated_storage_gb: 0, limit_storage_gb: 40, percentage: 0, status: 'safe' };
+  const nosql = summary?.database?.nosql || { active_tables: 0, limit_tables: 3, allocated_storage_gb: 0, limit_storage_gb: 75, percentage: 0, status: 'safe' };
+  const mysql = summary?.database?.mysql_heatwave || { active_instances: 0, limit_instances: 1, allocated_storage_gb: 0, limit_storage_gb: 50, percentage: 0, status: 'safe' };
+
+  const kubernetes = summary?.kubernetes || {
+    oke_clusters_count: 0,
+    basic_clusters_count: 0,
+    enhanced_clusters_count: 0,
+    node_pools_count: 0,
+    total_worker_nodes: 0,
+    ocir_repos_count: 0,
+    ocir_storage_mb: 0,
+    limit_ocir_storage_mb: 500,
+    ocir_percentage: 0,
+    status: 'safe',
+  };
+
+  const secExtras = summary?.security_extras || {};
+  const vault = secExtras.vault || { active_vaults: 0, secrets_count: 0, limit_secrets: 150, limit_hsm_key_versions: 20, percentage: 0, status: 'safe' };
+  const certs = secExtras.certificates || { ca_count: 0, limit_ca: 5, certificates_count: 0, limit_certificates: 150, percentage: 0, status: 'safe' };
+  const obsExtras = secExtras.observability || { alarms_count: 0, notification_topics_count: 0, status: 'safe' };
+
+  const alwaysFreeCatalog = summary?.always_free_catalog || [];
   const burnRate = summary?.burn_rate || {};
   const network = summary?.network || {};
+
+  const backupsCount = blockStorage.volume_backups_count || 0;
+  const backupsLimit = blockStorage.limit_volume_backups || 5;
+  const backupsPct = (backupsCount / backupsLimit) * 100;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#0D1117] text-slate-800 dark:text-slate-100 flex flex-col selection:bg-red-500 selection:text-white transition-colors duration-200">
@@ -214,13 +279,13 @@ function Dashboard() {
       />
 
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8 flex-1">
-        {/* Portfolio Mode Notice Banner for Visitors */}
+        {/* Portfolio Mode Notice Banner */}
         {!isAdmin && (
           <div className="p-4 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
             <div className="flex items-center gap-3">
               <ShieldAlert className="w-5 h-5 text-indigo-500 dark:text-indigo-400 shrink-0" />
               <span>
-                <strong>Modo Portfólio (Cluster Kubernetes ARM):</strong> Os dados de infraestrutura, OCIDs e identificadores foram anonimizados para proteção contra ataques. O coletor assíncrono atualiza o cache automaticamente a cada 10 minutos.
+                <strong>Modo Portfólio (OCI Always Free 2026 • OKE Basic ARM64):</strong> Os dados de infraestrutura, OCIDs e identificadores foram anonimizados para proteção contra ataques. O coletor assíncrono atualiza o cache automaticamente a cada 20 minutos.
               </span>
             </div>
             <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
@@ -247,7 +312,7 @@ function Dashboard() {
           </div>
         )}
 
-        {/* Error notification if any */}
+        {/* Error notification */}
         {error && (
           <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-sm flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -275,9 +340,43 @@ function Dashboard() {
             count={publicIp.unassigned_reserved_count}
             onScrollToIps={() => scrollToSection('ips')}
           />
+
+          {kubernetes.enhanced_clusters_count > 0 && (
+            <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
+                <span>
+                  <strong>Alerta de Custo OKE:</strong> Detectado {kubernetes.enhanced_clusters_count} cluster(s) do tipo <code>ENHANCED_CLUSTER</code> (tarifa horária fixa de control plane). Utilize <code>BASIC_CLUSTER</code> para manter custo $0.
+                </span>
+              </div>
+              <button
+                onClick={() => scrollToSection('kubernetes')}
+                className="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-semibold shrink-0"
+              >
+                Ver OKE
+              </button>
+            </div>
+          )}
+
+          {loadBalancer.non_compliant_count > 0 && (
+            <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
+                <span>
+                  <strong>Alerta de Custo Load Balancer:</strong> Detectado {loadBalancer.non_compliant_count} Load Balancer(s) fora do shape Always Free (ex.: default <code>100Mbps</code> do OKE CCM). Configure NLB ou Flexible 10 Mbps.
+                </span>
+              </div>
+              <button
+                onClick={() => scrollToSection('lbs')}
+                className="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-semibold shrink-0"
+              >
+                Ver LBs
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* 1. SEÇÃO: Projeção Mensal & Taxa de Queima (Primeira Fileira Isolada) */}
+        {/* 1. SEÇÃO: Projeção Mensal & Taxa de Queima */}
         <div className="w-full">
           <BurnRateCard
             burnRate={burnRate}
@@ -286,21 +385,152 @@ function Dashboard() {
           />
         </div>
 
-        {/* 2. SEÇÃO: Compute & Armazenamento */}
+        {/* 2. SEÇÃO: Compute & Kubernetes (OKE) */}
         <div className="space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <h2 className="text-sm font-bold text-slate-800 dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-red-500"></span>
-              Compute & Armazenamento
+              Compute & Kubernetes (Always Free 2026)
             </h2>
-            <span className="text-xs text-slate-500">Ampere A1 • AMD Micro • Block & Object Storage</span>
+            <span className="text-xs text-slate-500">Ampere A1 (2 OCPU / 12 GB) • AMD Micro • OKE Basic • OCIR</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {/* Compute Ampere A1 (Arm) */}
+            <MetricCard
+              title="Compute Ampere A1 (Arm)"
+              subtitle={`Instâncias Flex\n(${ampereLimitOcpus} OCPUs / ${ampereLimitMem} GB)`}
+              icon={Cpu}
+              percentage={Math.max(
+                ((computeAmpere.ocpus_allocated || 0) / ampereLimitOcpus) * 100,
+                ((computeAmpere.memory_gb_allocated || 0) / ampereLimitMem) * 100
+              )}
+              status={computeAmpere.status}
+              dualBars={[
+                {
+                  label: 'CPU (OCPUs)',
+                  used: `${computeAmpere.ocpus_allocated || 0} OCPU`,
+                  limit: `${ampereLimitOcpus} OCPUs`,
+                  percentage: ((computeAmpere.ocpus_allocated || 0) / ampereLimitOcpus) * 100,
+                  barColor: ((computeAmpere.ocpus_allocated || 0) / ampereLimitOcpus) >= 0.9 ? 'bg-rose-500' : 'bg-emerald-500',
+                },
+                {
+                  label: 'Memória RAM',
+                  used: `${computeAmpere.memory_gb_allocated || 0} GB`,
+                  limit: `${ampereLimitMem} GB`,
+                  percentage: ((computeAmpere.memory_gb_allocated || 0) / ampereLimitMem) * 100,
+                  barColor: ((computeAmpere.memory_gb_allocated || 0) / ampereLimitMem) >= 0.9 ? 'bg-rose-500' : 'bg-emerald-500',
+                },
+              ]}
+            >
+              <div className="flex justify-between">
+                <span>Status:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {((computeAmpere.ocpus_allocated || 0) < ampereLimitOcpus && (computeAmpere.memory_gb_allocated || 0) < ampereLimitMem) ? 'Slots Livres' : 'Limite Atingido'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Cota 2026:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">Até {ampereLimitOcpus} OCPUs / {ampereLimitMem} GB ($0)</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Instâncias Ativas:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">{computeAmpere.instances_count || 0}</span>
+              </div>
+            </MetricCard>
+
+            {/* Compute AMD Micro */}
+            <MetricCard
+              title="Compute AMD Micro"
+              subtitle="VM.Standard.E2.1.Micro (1/8 OCPU / 1 GB)"
+              icon={Server}
+              used={computeMicro.active_instances || 0}
+              limit={computeMicro.limit_instances || 2}
+              unit="Instâncias"
+              percentage={((computeMicro.active_instances || 0) / (computeMicro.limit_instances || 2)) * 100}
+              status={computeMicro.status}
+            >
+              <div className="flex justify-between">
+                <span>Status:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {(computeMicro.active_instances || 0) < (computeMicro.limit_instances || 2) ? 'Slots Livres' : 'Limite Atingido'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Permitido:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">Até 2 VMs x86 gratuitas</span>
+              </div>
+            </MetricCard>
+
+            {/* OKE Basic Cluster */}
+            <MetricCard
+              title="Kubernetes OKE"
+              subtitle="Control Plane Basic ($0)"
+              icon={Boxes}
+              used={kubernetes.oke_clusters_count || 0}
+              limit="Basic ($0)"
+              unit="Clusters"
+              percentage={kubernetes.enhanced_clusters_count > 0 ? 100 : (kubernetes.oke_clusters_count > 0 ? 50 : 0)}
+              status={kubernetes.enhanced_clusters_count > 0 ? 'danger' : 'safe'}
+            >
+              <div className="flex justify-between">
+                <span>Clusters Basic ($0):</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{kubernetes.basic_clusters_count || 0}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Node Pools / Nós:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {kubernetes.node_pools_count || 0} pool(s) • {kubernetes.total_worker_nodes || 0} nó(s)
+                </span>
+              </div>
+              {kubernetes.enhanced_clusters_count > 0 && (
+                <div className="flex justify-between text-rose-600 dark:text-rose-400 font-semibold">
+                  <span>Enhanced (Pago):</span>
+                  <span>{kubernetes.enhanced_clusters_count}</span>
+                </div>
+              )}
+            </MetricCard>
+
+            {/* Container Registry (OCIR) */}
+            <MetricCard
+              title="Container Registry (OCIR)"
+              subtitle="Imagens Docker / OCI"
+              icon={Package}
+              used={kubernetes.ocir_storage_mb || 0}
+              limit={kubernetes.limit_ocir_storage_mb || 500}
+              unit="MB"
+              percentage={kubernetes.ocir_percentage || 0}
+              status={kubernetes.ocir_percentage >= 90 ? 'danger' : (kubernetes.ocir_percentage >= 75 ? 'warning' : 'safe')}
+            >
+              <div className="flex justify-between">
+                <span>Repositórios Ativos:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">{kubernetes.ocir_repos_count || 0}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Estado:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {(kubernetes.ocir_repos_count || 0) > 0 ? 'Provisionado' : 'Disponível • $0'}
+                </span>
+              </div>
+            </MetricCard>
+          </div>
+        </div>
+
+        {/* 3. SEÇÃO: Armazenamento (Block, Backups & Object Storage) */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+              Armazenamento Always Free
+            </h2>
+            <span className="text-xs text-slate-500">200 GB Block/Boot • 5 Volume Backups • 20 GB Object Storage</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {/* Block Storage */}
             <MetricCard
               title="Armazenamento de Blocos"
-              subtitle="Boot + Block Volumes"
+              subtitle="Boot + Block Volumes (Balanced)"
               icon={HardDrive}
               used={blockStorage.total_allocated_gb || 0}
               limit={blockStorage.limit_gb || 200}
@@ -313,7 +543,7 @@ function Dashboard() {
                 <span className="text-slate-800 dark:text-slate-200 font-medium">{blockStorage.boot_volumes_count || 0}</span>
               </div>
               <div className="flex justify-between">
-                <span>Block Volumes:</span>
+                <span>Block Volumes (ex.: NFS):</span>
                 <span className="text-slate-800 dark:text-slate-200 font-medium">{blockStorage.block_volumes_count || 0}</span>
               </div>
               {blockStorage.orphan_volumes_count > 0 && (
@@ -324,86 +554,45 @@ function Dashboard() {
               )}
             </MetricCard>
 
-            {/* Compute Ampere A1 (Arm) */}
+            {/* Volume Backups */}
             <MetricCard
-              title="Compute Ampere A1 (Arm)"
-              subtitle={"Instâncias Flex\n(4 OCPUs / 24 GB)"}
-              icon={Cpu}
-              percentage={Math.max(
-                ((computeAmpere.ocpus_allocated || 0) / (computeAmpere.limit_ocpus || 4)) * 100,
-                ((computeAmpere.memory_gb_allocated || 0) / (computeAmpere.limit_memory_gb || 24)) * 100
-              )}
-              status={computeAmpere.status}
-              dualBars={[
-                {
-                  label: 'CPU (OCPUs)',
-                  used: `${computeAmpere.ocpus_allocated || 0} OCPU`,
-                  limit: `${computeAmpere.limit_ocpus || 4} OCPUs`,
-                  percentage: ((computeAmpere.ocpus_allocated || 0) / (computeAmpere.limit_ocpus || 4)) * 100,
-                  barColor: ((computeAmpere.ocpus_allocated || 0) / (computeAmpere.limit_ocpus || 4)) >= 0.9 ? 'bg-rose-500' : 'bg-emerald-500',
-                },
-                {
-                  label: 'Memória RAM',
-                  used: `${computeAmpere.memory_gb_allocated || 0} GB`,
-                  limit: `${computeAmpere.limit_memory_gb || 24} GB`,
-                  percentage: ((computeAmpere.memory_gb_allocated || 0) / (computeAmpere.limit_memory_gb || 24)) * 100,
-                  barColor: ((computeAmpere.memory_gb_allocated || 0) / (computeAmpere.limit_memory_gb || 24)) >= 0.9 ? 'bg-rose-500' : 'bg-emerald-500',
-                },
-              ]}
+              title="Volume Backups"
+              subtitle="Snapshots Boot & Block"
+              icon={Archive}
+              used={backupsCount}
+              limit={backupsLimit}
+              unit="Backups"
+              percentage={backupsPct}
+              status={backupsPct >= 90 ? 'danger' : (backupsPct >= 75 ? 'warning' : 'safe')}
             >
               <div className="flex justify-between">
-                <span>Status:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">
-                  {((computeAmpere.ocpus_allocated || 0) < 4 && (computeAmpere.memory_gb_allocated || 0) < 24) ? 'Slots Livres' : 'Limite Atingido'}
-                </span>
-              </div>
-              <div className="flex justify-between">
                 <span>Permitido:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">Até 4 OCPUs / 24 GB gratuitos</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">Até 5 backups gratuitos</span>
               </div>
               <div className="flex justify-between">
-                <span>Instâncias Ativas:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">{computeAmpere.instances_count || 0}</span>
+                <span>Estado:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {backupsCount > 0 ? 'Provisionado' : 'Disponível • $0'}
+                </span>
               </div>
             </MetricCard>
 
-            {/* Compute AMD Micro */}
-            <MetricCard
-              title="Compute AMD Micro"
-              subtitle="Shape VM.Standard.E2.1.Micro"
-              icon={Server}
-              used={computeMicro.active_instances || 0}
-              limit={computeMicro.limit_instances || 2}
-              unit="Instâncias"
-              percentage={((computeMicro.active_instances || 0) / (computeMicro.limit_instances || 2)) * 100}
-              status={computeMicro.status}
-            >
-              <div className="flex justify-between">
-                <span>Status:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">
-                  {(computeMicro.active_instances || 0) < 2 ? 'Slots Livres' : 'Limite Atingido'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Permitido:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">Até 2 VMs gratuitas</span>
-              </div>
-            </MetricCard>
-
-            {/* Object Storage */}
+            {/* Object Storage (20 GB Combinados) */}
             <MetricCard
               title="Armazenamento de Objetos"
-              subtitle="Tier Standard + Arquivo"
+              subtitle="Standard + Infrequent + Archive"
               icon={Database}
-              used={objectStorage.standard_gb || 0}
-              limit={objectStorage.limit_standard_gb || 10}
+              used={objTotalGb}
+              limit={objLimitTotalGb}
               unit="GB"
-              percentage={objectStorage.standard_percentage || 0}
+              percentage={objTotalPct}
               status={objectStorage.status}
             >
               <div className="flex justify-between">
-                <span>Tier Arquivo/Infreq.:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">{objectStorage.archive_gb || 0} / 10 GB</span>
+                <span>Standard / Infreq. / Archive:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium font-mono">
+                  {objectStorage.standard_gb || 0} / {objectStorage.infrequent_access_gb || 0} / {objectStorage.archive_gb || 0} GB
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Total de Buckets:</span>
@@ -413,21 +602,21 @@ function Dashboard() {
           </div>
         </div>
 
-        {/* 3. SEÇÃO: Rede & Conectividade Always Free */}
+        {/* 4. SEÇÃO: Rede & Conectividade Always Free */}
         <div className="space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <h2 className="text-sm font-bold text-slate-800 dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-blue-500"></span>
               Rede & Conectividade Always Free
             </h2>
-            <span className="text-xs text-slate-500">VCNs • IP Fixo Reservado • Load Balancer • Bastion</span>
+            <span className="text-xs text-slate-500">VCNs • Gateways • IP Fixo • Load Balancer • Bastion • Site-to-Site VPN</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {/* VCNs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+            {/* VCNs + Gateways */}
             <MetricCard
-              title="Virtual Cloud Networks (VCN)"
-              subtitle="Redes Virtuais Isoladas"
+              title="VCNs & Gateways"
+              subtitle="Redes, Subnets, IGW/NAT/SGW"
               icon={Network}
               used={vcn.active_vcns || 0}
               limit={vcn.limit_vcns || 2}
@@ -436,68 +625,42 @@ function Dashboard() {
               status={vcn.status}
             >
               <div className="flex justify-between">
-                <span>Permitido:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">Até 2 VCNs gratuitas</span>
+                <span>Subnets Ativas:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">{gateways.subnets_count || 0}</span>
               </div>
               <div className="flex justify-between">
-                <span>Sub-redes IPv4/IPv6:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">Inclusas</span>
+                <span>IGW / NAT / SGW:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-mono font-medium">
+                  {gateways.internet_gateways || 0} / {gateways.nat_gateways || 0} / {gateways.service_gateways || 0}
+                </span>
               </div>
             </MetricCard>
 
-            {/* Public IPs: Fixos & Efêmeros */}
+            {/* Public IPs */}
             <MetricCard
-              title="IPs Públicos (Fixos & Efêmeros)"
-              subtitle="1 IP Fixo Always Free + Efêmeros"
+              title="IPs Públicos"
+              subtitle="1 IP Fixo + Efêmeros"
               icon={Globe}
               used={publicIp.reserved_count || 0}
               limit={`${publicIp.reserved_limit || 1} Fixo`}
-              unit={(publicIp.ephemeral_count || 0) > 0 ? `(+${publicIp.ephemeral_count} efêmero${publicIp.ephemeral_count > 1 ? 's' : ''})` : 'Reservado'}
+              unit={(publicIp.ephemeral_count || 0) > 0 ? `(+${publicIp.ephemeral_count} ef.)` : ''}
               percentage={publicIp.percentage || 0}
               status={publicIp.status}
             >
-              {/* Mini cards lado a lado */}
-              <div className="grid grid-cols-2 gap-2 pb-1">
-                <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
-                    <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-                    <span>IP Fixo Reservado</span>
-                  </div>
-                  <div className="mt-1 flex items-baseline gap-1 font-mono">
-                    <span className="text-base font-bold text-slate-900 dark:text-white">{publicIp.reserved_count || 0}</span>
-                    <span className="text-xs text-slate-500">/ {publicIp.reserved_limit || 1}</span>
-                    <span className="text-[10px] text-amber-600 dark:text-amber-400/90 ml-auto font-sans">Gratuito</span>
-                  </div>
-                </div>
-
-                <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
-                    <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
-                    <span>IPs Efêmeros</span>
-                  </div>
-                  <div className="mt-1 flex items-baseline gap-1 font-mono">
-                    <span className="text-base font-bold text-cyan-600 dark:text-cyan-300">{publicIp.ephemeral_count || 0}</span>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 ml-auto font-sans">Em uso</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Total & Vínculo */}
-              <div className="flex justify-between items-center text-xs pt-1 border-t border-slate-200 dark:border-slate-800/60">
-                <span className="text-slate-600 dark:text-slate-400">Total de IPs Ativos:</span>
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                  {(publicIp.reserved_count || 0) + (publicIp.ephemeral_count || 0)}
+              <div className="flex justify-between">
+                <span>Fixos / Efêmeros:</span>
+                <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  {publicIp.reserved_count || 0} / {publicIp.ephemeral_count || 0}
                 </span>
               </div>
-
               {publicIp.unassigned_reserved_count > 0 ? (
-                <div className="flex justify-between items-center text-rose-600 dark:text-rose-400 font-semibold bg-rose-500/10 px-2 py-1 rounded border border-rose-500/20 text-xs">
+                <div className="flex justify-between text-rose-600 dark:text-rose-400 font-semibold">
                   <span>IP Fixo Ocioso:</span>
-                  <span>{publicIp.unassigned_reserved_count} Desvinculado</span>
+                  <span>{publicIp.unassigned_reserved_count}</span>
                 </div>
               ) : (
-                <div className="flex justify-between items-center text-emerald-600 dark:text-emerald-400 text-xs">
-                  <span>Status de Vínculo:</span>
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                  <span>Vínculo:</span>
                   <span>Todos Vinculados</span>
                 </div>
               )}
@@ -506,16 +669,16 @@ function Dashboard() {
             {/* Load Balancers */}
             <MetricCard
               title="Load Balancers"
-              subtitle="App Flexible LB + NLB"
+              subtitle="Flexible 10 Mbps + NLB"
               icon={SlidersHorizontal}
               used={(loadBalancer.flexible_lb_count || 0) + (loadBalancer.nlb_count || 0)}
-              limit="2 (1 ALB + 1 NLB)"
-              unit="LBs"
+              limit="2"
+              unit="(1 ALB + 1 NLB)"
               percentage={(((loadBalancer.flexible_lb_count || 0) + (loadBalancer.nlb_count || 0)) / 2) * 100}
               status={loadBalancer.status}
             >
               <div className="flex justify-between">
-                <span>Flexible LB (10 Mbps):</span>
+                <span>Flexible (10 Mbps):</span>
                 <span className="text-slate-800 dark:text-slate-200 font-medium">{loadBalancer.flexible_lb_count || 0} / 1</span>
               </div>
               <div className="flex justify-between">
@@ -527,7 +690,7 @@ function Dashboard() {
             {/* Bastion Service */}
             <MetricCard
               title="OCI Bastion Service"
-              subtitle="Acesso Seguro Privado"
+              subtitle="Acesso Zero-Trust Privado"
               icon={ShieldCheck}
               used={bastion.active_bastions || 0}
               limit={bastion.limit_bastions || 2}
@@ -537,27 +700,50 @@ function Dashboard() {
             >
               <div className="flex justify-between">
                 <span>Permitido:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">Até 2 Bastions gratuitos</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">Até 2 Bastions ($0)</span>
               </div>
               <div className="flex justify-between">
-                <span>Sessões SSH Port-Forward:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">Inclusas</span>
+                <span>SSH / Túnel K8s:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">Incluso (TTL 3h)</span>
+              </div>
+            </MetricCard>
+
+            {/* Site-to-Site VPN (IPSec) */}
+            <MetricCard
+              title="Site-to-Site VPN"
+              subtitle="Túneis IPSec Gerenciados"
+              icon={Waypoints}
+              used={gateways.ipsec_connections || 0}
+              limit={gateways.limit_ipsec_connections || 50}
+              unit="IPSec"
+              percentage={gateways.ipsec_percentage || 0}
+              status={gateways.status}
+            >
+              <div className="flex justify-between">
+                <span>Permitido:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">Até 50 conexões ($0)</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Estado:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {(gateways.ipsec_connections || 0) > 0 ? 'Provisionado' : 'Disponível • $0'}
+                </span>
               </div>
             </MetricCard>
           </div>
         </div>
 
-        {/* 4. SEÇÃO: Bancos de Dados Always Free */}
+        {/* 5. SEÇÃO: Bancos de Dados Always Free */}
         <div className="space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <h2 className="text-sm font-bold text-slate-800 dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-purple-500"></span>
               Bancos de Dados Always Free
             </h2>
-            <span className="text-xs text-slate-500">Autonomous Database (ATP/ADW) • APEX • 2 DBs / 40 GB</span>
+            <span className="text-xs text-slate-500">Autonomous DB (2) • Oracle NoSQL (3 tabelas) • MySQL HeatWave (1)</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {/* Autonomous Database */}
             <MetricCard
               title="Autonomous Database"
@@ -570,31 +756,164 @@ function Dashboard() {
               status={database.status}
             >
               <div className="flex justify-between">
-                <span>Armazenamento Alocado:</span>
+                <span>Armazenamento:</span>
                 <span className="text-slate-800 dark:text-slate-200 font-medium">
                   {database.allocated_storage_gb || 0} / {database.limit_storage_gb || 40} GB
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>OCPUs por Banco:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">1 OCPU (Automático)</span>
+                <span>Estado:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {(database.active_count || 0) > 0 ? 'Provisionado' : 'Disponível • $0'}
+                </span>
+              </div>
+            </MetricCard>
+
+            {/* Oracle NoSQL Database */}
+            <MetricCard
+              title="Oracle NoSQL Database"
+              subtitle="25 GB/tabela • 133M ops/mês"
+              icon={Database}
+              used={nosql.active_tables || 0}
+              limit={nosql.limit_tables || 3}
+              unit="Tabelas"
+              percentage={nosql.percentage || 0}
+              status={nosql.status}
+            >
+              <div className="flex justify-between">
+                <span>Armazenamento:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {nosql.allocated_storage_gb || 0} / {nosql.limit_storage_gb || 75} GB
+                </span>
               </div>
               <div className="flex justify-between">
-                <span>Recursos:</span>
-                <span className="text-slate-800 dark:text-slate-200 font-medium">APEX + Machine Learning</span>
+                <span>Estado:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {(nosql.active_tables || 0) > 0 ? 'Provisionado' : 'Disponível • $0'}
+                </span>
+              </div>
+            </MetricCard>
+
+            {/* MySQL HeatWave */}
+            <MetricCard
+              title="MySQL HeatWave"
+              subtitle="Shape MySQL.Free (50 GB + 50 GB bkp)"
+              icon={Database}
+              used={mysql.active_instances || 0}
+              limit={mysql.limit_instances || 1}
+              unit="Instância"
+              percentage={mysql.percentage || 0}
+              status={mysql.status}
+            >
+              <div className="flex justify-between">
+                <span>Armazenamento:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {mysql.allocated_storage_gb || 0} / {mysql.limit_storage_gb || 50} GB
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Estado:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {(mysql.active_instances || 0) > 0 ? 'Provisionado' : 'Disponível • $0'}
+                </span>
               </div>
             </MetricCard>
           </div>
         </div>
 
-        {/* 5. SEÇÃO: Inventário Detalhado em Abas */}
+        {/* 6. SEÇÃO: Segurança, Segredos & Serviços Extras Always Free */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Segurança, Segredos & Serviços Extras Always Free
+            </h2>
+            <span className="text-xs text-slate-500">OCI Vault (KMS & Secrets) • Certificates • Monitoring & ONS</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {/* OCI Vault */}
+            <MetricCard
+              title="OCI Vault (KMS & Secrets)"
+              subtitle="20 chaves HSM + 150 secrets"
+              icon={KeyRound}
+              used={vault.secrets_count || 0}
+              limit={vault.limit_secrets || 150}
+              unit="Secrets"
+              percentage={vault.percentage || 0}
+              status={vault.status}
+            >
+              <div className="flex justify-between">
+                <span>Vaults Ativos:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">{vault.active_vaults || 0}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Estado:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {(vault.active_vaults || 0) > 0 ? 'Provisionado' : 'Disponível • $0'}
+                </span>
+              </div>
+            </MetricCard>
+
+            {/* OCI Certificates */}
+            <MetricCard
+              title="OCI Certificates"
+              subtitle="Até 5 CAs e 150 certificados"
+              icon={FileBadge}
+              used={certs.certificates_count || 0}
+              limit={certs.limit_certificates || 150}
+              unit="Certs"
+              percentage={certs.percentage || 0}
+              status={certs.status}
+            >
+              <div className="flex justify-between">
+                <span>Certificate Authorities (CAs):</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">{certs.ca_count || 0} / {certs.limit_ca || 5}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Estado:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {(certs.ca_count || 0) + (certs.certificates_count || 0) > 0 ? 'Provisionado' : 'Disponível • $0'}
+                </span>
+              </div>
+            </MetricCard>
+
+            {/* Monitoring Alarms & ONS Notifications */}
+            <MetricCard
+              title="Monitoring & Notifications"
+              subtitle="500M datapoints • 1M HTTPS / 1k emails"
+              icon={Bell}
+              used={obsExtras.alarms_count || 0}
+              limit="Always Free"
+              unit="Alarmes"
+              percentage={0}
+              status="safe"
+            >
+              <div className="flex justify-between">
+                <span>Tópicos ONS (Notifications):</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">{obsExtras.notification_topics_count || 0}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Estado:</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">
+                  {(obsExtras.alarms_count || 0) + (obsExtras.notification_topics_count || 0) > 0 ? 'Provisionado' : 'Disponível • $0'}
+                </span>
+              </div>
+            </MetricCard>
+          </div>
+        </div>
+
+        {/* 7. SEÇÃO: Inventário Detalhado & Catálogo Always Free */}
         <ResourceInventory
+          catalog={alwaysFreeCatalog}
           instances={instances}
           volumes={volumes}
-          vcns={networkInv.vcns || []}
-          publicIps={networkInv.public_ips || []}
-          loadBalancers={networkInv.load_balancers || []}
+          storageExtras={storageExtras}
+          kubernetes={kubernetesInv}
+          networkInv={networkInv}
           databases={databaseInv || []}
+          databaseExtras={databaseExtras}
+          securityExtras={securityExtrasInv}
           activeTab={activeTab}
           setActiveTab={setActiveTab}
         />
@@ -609,7 +928,7 @@ function Dashboard() {
 
       {/* Footer */}
       <footer className="border-t border-slate-200 dark:border-[#22272E] py-6 text-center text-xs text-slate-500 transition-colors">
-        OCI Always Free Monitor • Visibilidade completa de Compute, Armazenamento, Rede e Bancos de Dados.
+        OCI Always Free Monitor (Padrão 2026) • Visibilidade completa de Compute, OKE, Armazenamento, Rede, Bancos de Dados e Segurança.
       </footer>
     </div>
   );
