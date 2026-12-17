@@ -81,14 +81,20 @@ class BlockStorageSummary(BaseModel):
     orphan_wasted_gb: int
     boot_volumes_count: int
     block_volumes_count: int
+    volume_backups_count: int = 0
+    limit_volume_backups: int = 5
 
 
 class ObjectStorageSummary(BaseModel):
     standard_gb: float
     limit_standard_gb: float = 10.0
     standard_percentage: float
+    infrequent_access_gb: float = 0.0
     archive_gb: float
     limit_archive_gb: float = 10.0
+    total_gb: float = 0.0
+    limit_total_gb: float = 20.0
+    total_percentage: float = 0.0
     bucket_count: int
     status: str = "safe"
 
@@ -100,12 +106,13 @@ class StorageSummary(BaseModel):
 
 class AmpereA1Summary(BaseModel):
     ocpus_allocated: float
-    limit_ocpus: float = 4.0
+    limit_ocpus: float = 2.0
     memory_gb_allocated: float
-    limit_memory_gb: float = 24.0
+    limit_memory_gb: float = 12.0
     instances_count: int
     monthly_ocpu_hours: float = 0.0
-    monthly_ocpu_hours_limit: float = 3000.0
+    monthly_ocpu_hours_limit: float = 1500.0
+    monthly_gb_hours_limit: float = 9000.0
     projected_ocpu_hours: float = 0.0
     status: str = "safe"
 
@@ -150,12 +157,25 @@ class LoadBalancerSummary(BaseModel):
     limit_flexible_lb: int = 1
     nlb_count: int
     limit_nlb: int = 1
+    non_compliant_count: int = 0
     status: str = "safe"
 
 
 class BastionSummary(BaseModel):
     active_bastions: int
     limit_bastions: int = 2
+    percentage: float = 0.0
+    status: str = "safe"
+
+
+class NetworkGatewaysSummary(BaseModel):
+    internet_gateways: int = 0
+    nat_gateways: int = 0
+    service_gateways: int = 0
+    subnets_count: int = 0
+    ipsec_connections: int = 0
+    limit_ipsec_connections: int = 50
+    ipsec_percentage: float = 0.0
     status: str = "safe"
 
 
@@ -164,6 +184,7 @@ class NetworkingFullSummary(BaseModel):
     public_ip: PublicIpSummary
     load_balancer: LoadBalancerSummary
     bastion: BastionSummary
+    gateways: Optional[NetworkGatewaysSummary] = None
     egress: NetworkSummary
 
 
@@ -176,8 +197,83 @@ class AutonomousDatabaseSummary(BaseModel):
     status: str = "safe"
 
 
+class NoSqlDatabaseSummary(BaseModel):
+    active_tables: int = 0
+    limit_tables: int = 3
+    allocated_storage_gb: float = 0.0
+    limit_storage_gb: float = 75.0
+    percentage: float = 0.0
+    status: str = "safe"
+
+
+class MySqlHeatWaveSummary(BaseModel):
+    active_instances: int = 0
+    limit_instances: int = 1
+    allocated_storage_gb: float = 0.0
+    limit_storage_gb: float = 50.0
+    percentage: float = 0.0
+    status: str = "safe"
+
+
 class DatabaseSummary(BaseModel):
     autonomous_database: AutonomousDatabaseSummary
+    nosql: Optional[NoSqlDatabaseSummary] = None
+    mysql_heatwave: Optional[MySqlHeatWaveSummary] = None
+
+
+class KubernetesSummary(BaseModel):
+    oke_clusters_count: int = 0
+    basic_clusters_count: int = 0
+    enhanced_clusters_count: int = 0
+    node_pools_count: int = 0
+    total_worker_nodes: int = 0
+    ocir_repos_count: int = 0
+    ocir_storage_mb: float = 0.0
+    limit_ocir_storage_mb: float = 500.0
+    ocir_percentage: float = 0.0
+    status: str = "safe"
+
+
+class VaultSummary(BaseModel):
+    active_vaults: int = 0
+    secrets_count: int = 0
+    limit_secrets: int = 150
+    limit_hsm_key_versions: int = 20
+    percentage: float = 0.0
+    status: str = "safe"
+
+
+class CertificatesSummary(BaseModel):
+    ca_count: int = 0
+    limit_ca: int = 5
+    certificates_count: int = 0
+    limit_certificates: int = 150
+    percentage: float = 0.0
+    status: str = "safe"
+
+
+class ObservabilityExtrasSummary(BaseModel):
+    alarms_count: int = 0
+    notification_topics_count: int = 0
+    status: str = "safe"
+
+
+class SecurityAndExtrasSummary(BaseModel):
+    vault: VaultSummary = Field(default_factory=VaultSummary)
+    certificates: CertificatesSummary = Field(default_factory=CertificatesSummary)
+    observability: ObservabilityExtrasSummary = Field(default_factory=ObservabilityExtrasSummary)
+
+
+class AlwaysFreeCatalogItem(BaseModel):
+    key: str
+    name: str
+    category: str
+    provisioned: bool
+    usage_label: str
+    limit_label: str
+    percentage: float = 0.0
+    cost_status: str = "free"  # "free" | "warning" | "paid_risk"
+    notes: Optional[str] = None
 
 
 class BurnRateSummary(BaseModel):
@@ -206,6 +302,9 @@ class SummaryResponse(BaseModel):
     network: NetworkSummary
     networking: Optional[NetworkingFullSummary] = None
     database: Optional[DatabaseSummary] = None
+    kubernetes: Optional[KubernetesSummary] = None
+    security_extras: Optional[SecurityAndExtrasSummary] = None
+    always_free_catalog: List[AlwaysFreeCatalogItem] = Field(default_factory=list)
     burn_rate: BurnRateSummary
     api_usage: Optional[ApiUsageSummary] = None
     portfolio_mode: Optional[bool] = Field(default=False, description="True if data is sanitized for public portfolio mode")
@@ -265,10 +364,54 @@ class LoadBalancerDetail(BaseModel):
     display_name: str
     lb_type: str = "flexible"  # "flexible" | "network"
     shape_name: str = "flexible"
+    bandwidth_mbps: Optional[int] = None
+    is_free_tier_compliant: bool = True
     ip_addresses: List[str] = Field(default_factory=list)
     compartment_id: Optional[str] = None
     compartment_name: Optional[str] = None
     lifecycle_state: str = "ACTIVE"
+
+
+class GatewayDetail(BaseModel):
+    id: str
+    display_name: str
+    gateway_type: str  # "IGW" | "NAT" | "SGW"
+    vcn_id: Optional[str] = None
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "AVAILABLE"
+
+
+class SubnetDetail(BaseModel):
+    id: str
+    display_name: str
+    cidr_block: Optional[str] = None
+    prohibit_public_ip_on_vnic: bool = False
+    vcn_id: Optional[str] = None
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "AVAILABLE"
+
+
+class BastionDetail(BaseModel):
+    id: str
+    name: str
+    bastion_type: str = "STANDARD"
+    target_subnet_id: Optional[str] = None
+    max_session_ttl_in_seconds: Optional[int] = None
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
+class IpSecConnectionDetail(BaseModel):
+    id: str
+    display_name: str
+    cpe_id: Optional[str] = None
+    drg_id: Optional[str] = None
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "AVAILABLE"
 
 
 class DatabaseDetail(BaseModel):
@@ -284,9 +427,161 @@ class DatabaseDetail(BaseModel):
     lifecycle_state: str = "AVAILABLE"
 
 
+class NoSqlTableDetail(BaseModel):
+    id: str
+    name: str
+    max_storage_in_gbs: int = 25
+    max_read_units: int = 0
+    max_write_units: int = 0
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
+class MySqlDbSystemDetail(BaseModel):
+    id: str
+    display_name: str
+    shape_name: str = "MySQL.Free"
+    data_storage_size_in_gbs: int = 50
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
+class OkeClusterDetail(BaseModel):
+    id: str
+    name: str
+    cluster_type: str = "BASIC_CLUSTER"  # "BASIC_CLUSTER" | "ENHANCED_CLUSTER"
+    is_free_control_plane: bool = True
+    kubernetes_version: Optional[str] = None
+    private_endpoint: Optional[str] = None
+    public_endpoint: Optional[str] = None
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
+class OkeNodePoolDetail(BaseModel):
+    id: str
+    name: str
+    cluster_id: Optional[str] = None
+    node_shape: str = "VM.Standard.A1.Flex"
+    node_count: int = 0
+    ocpus_per_node: float = 0.0
+    memory_gb_per_node: float = 0.0
+    kubernetes_version: Optional[str] = None
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
+class OcirRepositoryDetail(BaseModel):
+    id: str
+    display_name: str
+    image_count: int = 0
+    size_mb: float = 0.0
+    is_public: bool = False
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "AVAILABLE"
+
+
+class VolumeBackupDetail(BaseModel):
+    id: str
+    display_name: str
+    backup_type: str = "block"  # "boot" | "block"
+    size_in_gbs: int = 0
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "AVAILABLE"
+    time_created: Optional[str] = None
+
+
+class BucketDetail(BaseModel):
+    name: str
+    storage_tier: str = "Standard"
+    approximate_size_gb: float = 0.0
+    approximate_count: int = 0
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+
+
+class VaultDetail(BaseModel):
+    id: str
+    display_name: str
+    vault_type: str = "DEFAULT"
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
+class SecretDetail(BaseModel):
+    id: str
+    secret_name: str
+    vault_id: Optional[str] = None
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
+class CertificateDetail(BaseModel):
+    id: str
+    name: str
+    resource_type: str = "certificate"  # "ca" | "certificate"
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
+class AlarmDetail(BaseModel):
+    id: str
+    display_name: str
+    severity: str = "INFO"
+    is_enabled: bool = True
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
+class NotificationTopicDetail(BaseModel):
+    topic_id: str
+    name: str
+    compartment_id: Optional[str] = None
+    compartment_name: Optional[str] = None
+    lifecycle_state: str = "ACTIVE"
+
+
 class NetworkInventoryResponse(BaseModel):
     vcns: List[VcnDetail] = Field(default_factory=list, description="List of Virtual Cloud Networks")
     public_ips: List[PublicIpDetail] = Field(default_factory=list, description="List of active Public IPs")
     unassigned_ips: List[PublicIpDetail] = Field(default_factory=list, description="List of unassigned (orphan) Public IPs")
     load_balancers: List[LoadBalancerDetail] = Field(default_factory=list, description="List of Load Balancers")
+    gateways: List[GatewayDetail] = Field(default_factory=list, description="List of IGW, NAT GW and Service GW")
+    subnets: List[SubnetDetail] = Field(default_factory=list, description="List of Subnets")
+    bastions: List[BastionDetail] = Field(default_factory=list, description="List of OCI Bastions")
+    ipsec_connections: List[IpSecConnectionDetail] = Field(default_factory=list, description="List of Site-to-Site IPSec VPN connections")
+
+
+class KubernetesInventoryResponse(BaseModel):
+    clusters: List[OkeClusterDetail] = Field(default_factory=list, description="List of OKE Clusters")
+    node_pools: List[OkeNodePoolDetail] = Field(default_factory=list, description="List of OKE Node Pools")
+    ocir_repositories: List[OcirRepositoryDetail] = Field(default_factory=list, description="List of OCIR Container Repositories")
+
+
+class StorageExtraInventoryResponse(BaseModel):
+    volume_backups: List[VolumeBackupDetail] = Field(default_factory=list, description="List of Boot and Block Volume Backups")
+    buckets: List[BucketDetail] = Field(default_factory=list, description="List of Object Storage Buckets")
+
+
+class DatabaseExtrasInventoryResponse(BaseModel):
+    nosql_tables: List[NoSqlTableDetail] = Field(default_factory=list, description="List of Oracle NoSQL Tables")
+    mysql_systems: List[MySqlDbSystemDetail] = Field(default_factory=list, description="List of MySQL HeatWave DB Systems")
+
+
+class SecurityExtrasInventoryResponse(BaseModel):
+    vaults: List[VaultDetail] = Field(default_factory=list, description="List of OCI Vaults")
+    secrets: List[SecretDetail] = Field(default_factory=list, description="List of OCI Vault Secrets")
+    certificates: List[CertificateDetail] = Field(default_factory=list, description="List of CAs and Certificates")
+    alarms: List[AlarmDetail] = Field(default_factory=list, description="List of Monitoring Alarms")
+    notification_topics: List[NotificationTopicDetail] = Field(default_factory=list, description="List of ONS Notification Topics")
 

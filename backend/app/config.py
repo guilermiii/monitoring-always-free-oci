@@ -125,10 +125,42 @@ def normalize_redis_url(url: str) -> str:
 
 # Global application settings
 REDIS_URL = normalize_redis_url(os.getenv("REDIS_URL", "redis://redis:6379/0"))
-REFRESH_INTERVAL_SECONDS = int(os.getenv("REFRESH_INTERVAL_SECONDS", "600"))  # 10 minutes
-CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "900"))  # 15 minutes
+REFRESH_INTERVAL_SECONDS = int(os.getenv("REFRESH_INTERVAL_SECONDS", "1800"))  # 30 minutes
+CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "2400"))  # 40 minutes
 OCI_API_DAILY_LIMIT = int(os.getenv("OCI_API_DAILY_LIMIT", "10000"))
 OCI_API_RATE_LIMIT_PER_MIN = int(os.getenv("OCI_API_RATE_LIMIT_PER_MIN", "3000"))
+
+# OCI Always Free 2026 Standard Quotas & Limits
+ALWAYS_FREE_LIMITS: Dict[str, Any] = {
+    "ampere_ocpus": 2.0,
+    "ampere_memory_gb": 12.0,
+    "ampere_monthly_ocpu_hours": 1500.0,
+    "ampere_monthly_gb_hours": 9000.0,
+    "amd_micro_instances": 2,
+    "block_storage_gb": 200,
+    "volume_backups_count": 5,
+    "object_storage_total_gb": 20.0,
+    "object_storage_standard_gb": 10.0,
+    "object_storage_archive_gb": 10.0,
+    "ocir_storage_mb": 500.0,
+    "vcns_count": 2,
+    "reserved_public_ips": 1,
+    "flexible_lb_count": 1,
+    "nlb_count": 1,
+    "bastions_count": 2,
+    "ipsec_connections_count": 50,
+    "egress_tb": 10.0,
+    "autonomous_db_count": 2,
+    "autonomous_db_storage_gb": 40.0,
+    "nosql_tables_count": 3,
+    "nosql_storage_per_table_gb": 25.0,
+    "mysql_heatwave_count": 1,
+    "mysql_heatwave_storage_gb": 50.0,
+    "vault_hsm_key_versions": 20,
+    "vault_secrets_count": 150,
+    "certificates_ca_count": 5,
+    "certificates_count": 150,
+}
 
 # Security and Single-User Admin Configuration
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
