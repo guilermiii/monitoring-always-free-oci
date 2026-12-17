@@ -10,7 +10,7 @@ export default function BurnRateCard({ burnRate, computeAmpere, network }) {
   const monthProgressPct = Math.min(Math.round((daysElapsed / daysInMonth) * 100), 100);
 
   const projectedOcpu = computeAmpere?.projected_ocpu_hours || 0;
-  const ocpuLimit = computeAmpere?.monthly_ocpu_hours_limit || 3000;
+  const ocpuLimit = computeAmpere?.monthly_ocpu_hours_limit || 1500;
   const ocpuRisk = projectedOcpu > ocpuLimit;
 
   const projectedEgress = network?.egress_projected_tb || 0;

@@ -60,7 +60,7 @@
   <path d="M 439.9 223.6 Q 622.4 223.3, 804.2 223.8 Q 818.3 223.6, 818.0 238.0 Q 817.9 287.4, 818.5 336.4 Q 817.5 349.8, 804.5 350.6 Q 622.2 350.8, 440.1 350.6 Q 425.9 350.4, 426.3 335.5 Q 426.9 286.6, 426.3 238.2 Q 426.5 224.3, 440.4 223.6" fill="none" stroke="#334155" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
   <text x="622.0" y="267.0" text-anchor="middle" class="node-title">FastAPI (Python 3.11)</text>
   <text x="622.0" y="292.0" text-anchor="middle" class="node-sub">REST tipado (Pydantic v2) • JWT HttpOnly</text>
-  <text x="622.0" y="317.0" text-anchor="middle" class="node-sub">53 testes automatizados (Pytest)</text>
+  <text x="622.0" y="317.0" text-anchor="middle" class="node-sub">57 testes automatizados (Pytest)</text>
   <path d="M 556.4 351.8 C 556.3 376.5, 556.8 401.0, 556.4 421.5" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
   <path d="M 555.5 351.5 C 556.5 376.5, 556.7 401.0, 555.7 421.5" fill="none" stroke="#475569" stroke-width="1.64" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
   <path d="M 556.0 422.2 C 553.7 417.9, 551.3 413.7, 550.2 410.3" fill="none" stroke="#475569" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>

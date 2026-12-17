@@ -278,6 +278,10 @@ async def test_openapi_swagger_schema_includes_probes_and_metrics():
         assert "/healthz" in paths
         assert "/api/v1/network/inventory" in paths
         assert "/api/v1/database/inventory" in paths
+        assert "/api/v1/kubernetes/inventory" in paths
+        assert "/api/v1/storage/extras" in paths
+        assert "/api/v1/database/extras" in paths
+        assert "/api/v1/security/inventory" in paths
 
         # Verify probe error responses are documented in OpenAPI
         readyz_responses = paths["/readyz"]["get"]["responses"]

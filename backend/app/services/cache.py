@@ -21,6 +21,10 @@ KEY_VOLUMES = "oci:free_tier:volumes"
 KEY_NETWORK = "oci:free_tier:network"
 KEY_DATABASE = "oci:free_tier:database"
 KEY_INSTANCES = "oci:free_tier:instances"
+KEY_KUBERNETES = "oci:free_tier:kubernetes"
+KEY_STORAGE_EXTRAS = "oci:free_tier:storage_extras"
+KEY_DATABASE_EXTRAS = "oci:free_tier:database_extras"
+KEY_SECURITY_EXTRAS = "oci:free_tier:security_extras"
 KEY_STALE_BACKUP = "oci:free_tier:summary:backup"
 KEY_API_CALLS_PREFIX = "oci:api_calls"
 KEY_API_CALLS_LAST_RUN = "oci:api_calls:last_run"
@@ -161,6 +165,94 @@ async def set_cached_instances(data: List[Dict[str, Any]], ttl: int = CACHE_TTL_
         return True
     except Exception as e:
         logger.error(f"Error saving compute instances to Redis: {e}")
+        return False
+
+
+async def get_cached_kubernetes() -> Optional[Dict[str, Any]]:
+    try:
+        client = get_redis_client()
+        raw = await client.get(KEY_KUBERNETES)
+        if raw:
+            return json.loads(raw)
+    except Exception as e:
+        logger.error(f"Error reading kubernetes inventory from Redis: {e}")
+    return None
+
+
+async def set_cached_kubernetes(data: Dict[str, Any], ttl: int = CACHE_TTL_SECONDS) -> bool:
+    try:
+        client = get_redis_client()
+        raw = json.dumps(data)
+        await client.set(KEY_KUBERNETES, raw, ex=ttl)
+        return True
+    except Exception as e:
+        logger.error(f"Error saving kubernetes inventory to Redis: {e}")
+        return False
+
+
+async def get_cached_storage_extras() -> Optional[Dict[str, Any]]:
+    try:
+        client = get_redis_client()
+        raw = await client.get(KEY_STORAGE_EXTRAS)
+        if raw:
+            return json.loads(raw)
+    except Exception as e:
+        logger.error(f"Error reading storage extras from Redis: {e}")
+    return None
+
+
+async def set_cached_storage_extras(data: Dict[str, Any], ttl: int = CACHE_TTL_SECONDS) -> bool:
+    try:
+        client = get_redis_client()
+        raw = json.dumps(data)
+        await client.set(KEY_STORAGE_EXTRAS, raw, ex=ttl)
+        return True
+    except Exception as e:
+        logger.error(f"Error saving storage extras to Redis: {e}")
+        return False
+
+
+async def get_cached_database_extras() -> Optional[Dict[str, Any]]:
+    try:
+        client = get_redis_client()
+        raw = await client.get(KEY_DATABASE_EXTRAS)
+        if raw:
+            return json.loads(raw)
+    except Exception as e:
+        logger.error(f"Error reading database extras from Redis: {e}")
+    return None
+
+
+async def set_cached_database_extras(data: Dict[str, Any], ttl: int = CACHE_TTL_SECONDS) -> bool:
+    try:
+        client = get_redis_client()
+        raw = json.dumps(data)
+        await client.set(KEY_DATABASE_EXTRAS, raw, ex=ttl)
+        return True
+    except Exception as e:
+        logger.error(f"Error saving database extras to Redis: {e}")
+        return False
+
+
+async def get_cached_security_extras() -> Optional[Dict[str, Any]]:
+    try:
+        client = get_redis_client()
+        raw = await client.get(KEY_SECURITY_EXTRAS)
+        if raw:
+            return json.loads(raw)
+    except Exception as e:
+        logger.error(f"Error reading security extras from Redis: {e}")
+    return None
+
+
+async def set_cached_security_extras(data: Dict[str, Any], ttl: int = CACHE_TTL_SECONDS) -> bool:
+    try:
+        client = get_redis_client()
+        raw = json.dumps(data)
+        await client.set(KEY_SECURITY_EXTRAS, raw, ex=ttl)
+        return True
+    except Exception as e:
+        logger.error(f"Error saving security extras to Redis: {e}")
         return False
 
 

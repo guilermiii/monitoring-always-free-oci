@@ -323,8 +323,66 @@ def mask_network_inventory(net_inv: Optional[Dict[str, Any]]) -> Optional[Dict[s
                 lb["display_name"] = mask_display_name(lb["display_name"], "lb")
             if "compartment_id" in lb and lb["compartment_id"]:
                 lb["compartment_id"] = mask_ocid(lb["compartment_id"])
+            if "compartment_name" in lb and lb["compartment_name"] != "root":
+                lb["compartment_name"] = "comp-***"
             if "ip_addresses" in lb and isinstance(lb["ip_addresses"], list):
                 lb["ip_addresses"] = [mask_ip_address(ip) for ip in lb["ip_addresses"]]
+
+    if "gateways" in sanitized and isinstance(sanitized["gateways"], list):
+        for gw in sanitized["gateways"]:
+            if "id" in gw:
+                gw["id"] = mask_ocid(gw["id"])
+            if "display_name" in gw:
+                gw["display_name"] = mask_display_name(gw["display_name"], "gw")
+            if "vcn_id" in gw and gw["vcn_id"]:
+                gw["vcn_id"] = mask_ocid(gw["vcn_id"])
+            if "compartment_id" in gw and gw["compartment_id"]:
+                gw["compartment_id"] = mask_ocid(gw["compartment_id"])
+            if "compartment_name" in gw and gw["compartment_name"] != "root":
+                gw["compartment_name"] = "comp-***"
+
+    if "subnets" in sanitized and isinstance(sanitized["subnets"], list):
+        for sub in sanitized["subnets"]:
+            if "id" in sub:
+                sub["id"] = mask_ocid(sub["id"])
+            if "display_name" in sub:
+                sub["display_name"] = mask_display_name(sub["display_name"], "subnet")
+            if "cidr_block" in sub and sub["cidr_block"]:
+                sub["cidr_block"] = "10.***.***.0/24"
+            if "vcn_id" in sub and sub["vcn_id"]:
+                sub["vcn_id"] = mask_ocid(sub["vcn_id"])
+            if "compartment_id" in sub and sub["compartment_id"]:
+                sub["compartment_id"] = mask_ocid(sub["compartment_id"])
+            if "compartment_name" in sub and sub["compartment_name"] != "root":
+                sub["compartment_name"] = "comp-***"
+
+    if "bastions" in sanitized and isinstance(sanitized["bastions"], list):
+        for b in sanitized["bastions"]:
+            if "id" in b:
+                b["id"] = mask_ocid(b["id"])
+            if "name" in b:
+                b["name"] = mask_display_name(b["name"], "bastion")
+            if "target_subnet_id" in b and b["target_subnet_id"]:
+                b["target_subnet_id"] = mask_ocid(b["target_subnet_id"])
+            if "compartment_id" in b and b["compartment_id"]:
+                b["compartment_id"] = mask_ocid(b["compartment_id"])
+            if "compartment_name" in b and b["compartment_name"] != "root":
+                b["compartment_name"] = "comp-***"
+
+    if "ipsec_connections" in sanitized and isinstance(sanitized["ipsec_connections"], list):
+        for conn in sanitized["ipsec_connections"]:
+            if "id" in conn:
+                conn["id"] = mask_ocid(conn["id"])
+            if "display_name" in conn:
+                conn["display_name"] = mask_display_name(conn["display_name"], "ipsec")
+            if "cpe_id" in conn and conn["cpe_id"]:
+                conn["cpe_id"] = mask_ocid(conn["cpe_id"])
+            if "drg_id" in conn and conn["drg_id"]:
+                conn["drg_id"] = mask_ocid(conn["drg_id"])
+            if "compartment_id" in conn and conn["compartment_id"]:
+                conn["compartment_id"] = mask_ocid(conn["compartment_id"])
+            if "compartment_name" in conn and conn["compartment_name"] != "root":
+                conn["compartment_name"] = "comp-***"
 
     return sanitized
 
@@ -374,4 +432,166 @@ def mask_instances_data(instances: Optional[List[Dict[str, Any]]]) -> Optional[L
             i["compartment_id"] = mask_ocid(i["compartment_id"])
         sanitized_list.append(i)
     return sanitized_list
+
+
+def mask_kubernetes_inventory(k8s_inv: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Masks OKE clusters, node pools and OCIR repositories for public portfolio mode."""
+    if not k8s_inv or not isinstance(k8s_inv, dict):
+        return k8s_inv
+    sanitized = copy.deepcopy(k8s_inv)
+
+    for c in sanitized.get("clusters", []) or []:
+        if "id" in c:
+            c["id"] = mask_ocid(c["id"])
+        if "name" in c:
+            c["name"] = mask_display_name(c["name"], "oke")
+        if "private_endpoint" in c and c["private_endpoint"]:
+            c["private_endpoint"] = "***.***.***.***:6443"
+        if "public_endpoint" in c and c["public_endpoint"]:
+            c["public_endpoint"] = "***.***.***.***:6443"
+        if "compartment_id" in c and c["compartment_id"]:
+            c["compartment_id"] = mask_ocid(c["compartment_id"])
+        if "compartment_name" in c and c["compartment_name"] != "root":
+            c["compartment_name"] = "comp-***"
+
+    for p in sanitized.get("node_pools", []) or []:
+        if "id" in p:
+            p["id"] = mask_ocid(p["id"])
+        if "cluster_id" in p and p["cluster_id"]:
+            p["cluster_id"] = mask_ocid(p["cluster_id"])
+        if "name" in p:
+            p["name"] = mask_display_name(p["name"], "pool")
+        if "compartment_id" in p and p["compartment_id"]:
+            p["compartment_id"] = mask_ocid(p["compartment_id"])
+        if "compartment_name" in p and p["compartment_name"] != "root":
+            p["compartment_name"] = "comp-***"
+
+    for r in sanitized.get("ocir_repositories", []) or []:
+        if "id" in r:
+            r["id"] = mask_ocid(r["id"])
+        if "display_name" in r:
+            r["display_name"] = mask_display_name(r["display_name"], "repo")
+        if "compartment_id" in r and r["compartment_id"]:
+            r["compartment_id"] = mask_ocid(r["compartment_id"])
+        if "compartment_name" in r and r["compartment_name"] != "root":
+            r["compartment_name"] = "comp-***"
+
+    return sanitized
+
+
+def mask_storage_extras(storage_extras: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Masks volume backups and object storage buckets for public portfolio mode."""
+    if not storage_extras or not isinstance(storage_extras, dict):
+        return storage_extras
+    sanitized = copy.deepcopy(storage_extras)
+
+    for b in sanitized.get("volume_backups", []) or []:
+        if "id" in b:
+            b["id"] = mask_ocid(b["id"])
+        if "display_name" in b:
+            b["display_name"] = mask_display_name(b["display_name"], "bkp")
+        if "compartment_id" in b and b["compartment_id"]:
+            b["compartment_id"] = mask_ocid(b["compartment_id"])
+        if "compartment_name" in b and b["compartment_name"] != "root":
+            b["compartment_name"] = "comp-***"
+
+    for bkt in sanitized.get("buckets", []) or []:
+        if "name" in bkt:
+            bkt["name"] = mask_display_name(bkt["name"], "bucket")
+        if "compartment_id" in bkt and bkt["compartment_id"]:
+            bkt["compartment_id"] = mask_ocid(bkt["compartment_id"])
+        if "compartment_name" in bkt and bkt["compartment_name"] != "root":
+            bkt["compartment_name"] = "comp-***"
+
+    return sanitized
+
+
+def mask_database_extras(db_extras: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Masks NoSQL tables and MySQL HeatWave systems for public portfolio mode."""
+    if not db_extras or not isinstance(db_extras, dict):
+        return db_extras
+    sanitized = copy.deepcopy(db_extras)
+
+    for t in sanitized.get("nosql_tables", []) or []:
+        if "id" in t:
+            t["id"] = mask_ocid(t["id"])
+        if "name" in t:
+            t["name"] = mask_display_name(t["name"], "nosql")
+        if "compartment_id" in t and t["compartment_id"]:
+            t["compartment_id"] = mask_ocid(t["compartment_id"])
+        if "compartment_name" in t and t["compartment_name"] != "root":
+            t["compartment_name"] = "comp-***"
+
+    for m in sanitized.get("mysql_systems", []) or []:
+        if "id" in m:
+            m["id"] = mask_ocid(m["id"])
+        if "display_name" in m:
+            m["display_name"] = mask_display_name(m["display_name"], "mysql")
+        if "compartment_id" in m and m["compartment_id"]:
+            m["compartment_id"] = mask_ocid(m["compartment_id"])
+        if "compartment_name" in m and m["compartment_name"] != "root":
+            m["compartment_name"] = "comp-***"
+
+    return sanitized
+
+
+def mask_security_extras(sec_extras: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Masks OCI Vaults, Secrets, Certificates, Alarms and Notification Topics."""
+    if not sec_extras or not isinstance(sec_extras, dict):
+        return sec_extras
+    sanitized = copy.deepcopy(sec_extras)
+
+    for v in sanitized.get("vaults", []) or []:
+        if "id" in v:
+            v["id"] = mask_ocid(v["id"])
+        if "display_name" in v:
+            v["display_name"] = mask_display_name(v["display_name"], "vault")
+        if "compartment_id" in v and v["compartment_id"]:
+            v["compartment_id"] = mask_ocid(v["compartment_id"])
+        if "compartment_name" in v and v["compartment_name"] != "root":
+            v["compartment_name"] = "comp-***"
+
+    for s in sanitized.get("secrets", []) or []:
+        if "id" in s:
+            s["id"] = mask_ocid(s["id"])
+        if "secret_name" in s:
+            s["secret_name"] = mask_display_name(s["secret_name"], "secret")
+        if "vault_id" in s and s["vault_id"]:
+            s["vault_id"] = mask_ocid(s["vault_id"])
+        if "compartment_id" in s and s["compartment_id"]:
+            s["compartment_id"] = mask_ocid(s["compartment_id"])
+        if "compartment_name" in s and s["compartment_name"] != "root":
+            s["compartment_name"] = "comp-***"
+
+    for c in sanitized.get("certificates", []) or []:
+        if "id" in c:
+            c["id"] = mask_ocid(c["id"])
+        if "name" in c:
+            c["name"] = mask_display_name(c["name"], "cert")
+        if "compartment_id" in c and c["compartment_id"]:
+            c["compartment_id"] = mask_ocid(c["compartment_id"])
+        if "compartment_name" in c and c["compartment_name"] != "root":
+            c["compartment_name"] = "comp-***"
+
+    for a in sanitized.get("alarms", []) or []:
+        if "id" in a:
+            a["id"] = mask_ocid(a["id"])
+        if "display_name" in a:
+            a["display_name"] = mask_display_name(a["display_name"], "alarm")
+        if "compartment_id" in a and a["compartment_id"]:
+            a["compartment_id"] = mask_ocid(a["compartment_id"])
+        if "compartment_name" in a and a["compartment_name"] != "root":
+            a["compartment_name"] = "comp-***"
+
+    for t in sanitized.get("notification_topics", []) or []:
+        if "topic_id" in t:
+            t["topic_id"] = mask_ocid(t["topic_id"])
+        if "name" in t:
+            t["name"] = mask_display_name(t["name"], "topic")
+        if "compartment_id" in t and t["compartment_id"]:
+            t["compartment_id"] = mask_ocid(t["compartment_id"])
+        if "compartment_name" in t and t["compartment_name"] != "root":
+            t["compartment_name"] = "comp-***"
+
+    return sanitized
 
