@@ -41,8 +41,8 @@ services:
     restart: unless-stopped
     environment:
       - REDIS_URL=redis://redis:6379/0
-      - REFRESH_INTERVAL_SECONDS=600
-      - CACHE_TTL_SECONDS=900
+      - REFRESH_INTERVAL_SECONDS=1800
+      - CACHE_TTL_SECONDS=2400
       - OCI_CONFIG_FILE=/home/appuser/.oci/config
       - OCI_CONFIG_PROFILE=DEFAULT
       - PORTFOLIO_MODE=true

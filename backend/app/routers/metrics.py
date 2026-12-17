@@ -8,6 +8,10 @@ from app.models.schemas import (
     NetworkInventoryResponse,
     DatabaseDetail,
     InstanceDetail,
+    KubernetesInventoryResponse,
+    StorageExtraInventoryResponse,
+    DatabaseExtrasInventoryResponse,
+    SecurityExtrasInventoryResponse,
 )
 from app.services import cache
 from app.services import worker
@@ -20,6 +24,10 @@ from app.services.security import (
     mask_network_inventory,
     mask_database_inventory,
     mask_instances_data,
+    mask_kubernetes_inventory,
+    mask_storage_extras,
+    mask_database_extras,
+    mask_security_extras,
 )
 
 logger = logging.getLogger(__name__)
@@ -182,6 +190,96 @@ async def get_compute_instances(admin=Depends(get_optional_admin)):
     data = cached or []
     if admin is None and PORTFOLIO_MODE:
         return mask_instances_data(data)
+    return data
+
+
+@router.get("/kubernetes/inventory", response_model=KubernetesInventoryResponse)
+async def get_kubernetes_inventory(admin=Depends(get_optional_admin)):
+    """Returns detailed inventory of OKE Clusters, Node Pools and OCIR Repositories."""
+    cached = await cache.get_cached_kubernetes()
+    if cached is None:
+        try:
+            await worker.collect_and_cache()
+            cached = await cache.get_cached_kubernetes()
+        except Exception as e:
+            logger.error(f"Failed to fetch kubernetes inventory: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Unable to retrieve kubernetes inventory: {str(e)}"
+            )
+
+    data = cached or {"clusters": [], "node_pools": [], "ocir_repositories": []}
+    if admin is None and PORTFOLIO_MODE:
+        return mask_kubernetes_inventory(data)
+    return data
+
+
+@router.get("/storage/extras", response_model=StorageExtraInventoryResponse)
+async def get_storage_extras(admin=Depends(get_optional_admin)):
+    """Returns detailed inventory of Volume Backups and Object Storage Buckets."""
+    cached = await cache.get_cached_storage_extras()
+    if cached is None:
+        try:
+            await worker.collect_and_cache()
+            cached = await cache.get_cached_storage_extras()
+        except Exception as e:
+            logger.error(f"Failed to fetch storage extras: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Unable to retrieve storage extras: {str(e)}"
+            )
+
+    data = cached or {"volume_backups": [], "buckets": []}
+    if admin is None and PORTFOLIO_MODE:
+        return mask_storage_extras(data)
+    return data
+
+
+@router.get("/database/extras", response_model=DatabaseExtrasInventoryResponse)
+async def get_database_extras(admin=Depends(get_optional_admin)):
+    """Returns detailed inventory of Oracle NoSQL Tables and MySQL HeatWave DB Systems."""
+    cached = await cache.get_cached_database_extras()
+    if cached is None:
+        try:
+            await worker.collect_and_cache()
+            cached = await cache.get_cached_database_extras()
+        except Exception as e:
+            logger.error(f"Failed to fetch database extras: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Unable to retrieve database extras: {str(e)}"
+            )
+
+    data = cached or {"nosql_tables": [], "mysql_systems": []}
+    if admin is None and PORTFOLIO_MODE:
+        return mask_database_extras(data)
+    return data
+
+
+@router.get("/security/inventory", response_model=SecurityExtrasInventoryResponse)
+async def get_security_inventory(admin=Depends(get_optional_admin)):
+    """Returns detailed inventory of OCI Vaults, Secrets, Certificates, Alarms and Notification Topics."""
+    cached = await cache.get_cached_security_extras()
+    if cached is None:
+        try:
+            await worker.collect_and_cache()
+            cached = await cache.get_cached_security_extras()
+        except Exception as e:
+            logger.error(f"Failed to fetch security inventory: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Unable to retrieve security inventory: {str(e)}"
+            )
+
+    data = cached or {
+        "vaults": [],
+        "secrets": [],
+        "certificates": [],
+        "alarms": [],
+        "notification_topics": [],
+    }
+    if admin is None and PORTFOLIO_MODE:
+        return mask_security_extras(data)
     return data
 
 

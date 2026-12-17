@@ -37,15 +37,15 @@ def mock_summary_data():
         },
         "compute": {
             "ampere_a1": {
-                "ocpus_allocated": 4.0,
-                "limit_ocpus": 4.0,
-                "memory_gb_allocated": 24.0,
-                "limit_memory_gb": 24.0,
-                "instances_count": 2,
-                "monthly_ocpu_hours": 1000.0,
-                "monthly_ocpu_hours_limit": 3000.0,
-                "projected_ocpu_hours": 2500.0,
-                "status": "warning"
+                "ocpus_allocated": 2.0,
+                "limit_ocpus": 2.0,
+                "memory_gb_allocated": 12.0,
+                "limit_memory_gb": 12.0,
+                "instances_count": 1,
+                "monthly_ocpu_hours": 500.0,
+                "monthly_ocpu_hours_limit": 1500.0,
+                "projected_ocpu_hours": 1440.0,
+                "status": "danger"
             },
             "amd_micro": {
                 "active_instances": 1,
@@ -129,7 +129,8 @@ async def test_get_summary_from_cache(mock_redis, mock_summary_data):
             assert response.status_code == 200
             data = response.json()
             assert data["storage"]["block_storage"]["total_allocated_gb"] == 150
-            assert data["compute"]["ampere_a1"]["ocpus_allocated"] == 4.0
+            assert data["compute"]["ampere_a1"]["ocpus_allocated"] == 2.0
+            assert data["compute"]["ampere_a1"]["limit_ocpus"] == 2.0
 
 
 @pytest.mark.asyncio
@@ -339,6 +340,67 @@ async def test_get_compute_instances_endpoint(mock_redis):
             assert data[0]["architecture"] == "ARM (Ampere A1 Flex)"
             assert data[0]["ocpus"] == 4.0
             assert data[0]["memory_gb"] == 24.0
+
+
+@pytest.mark.asyncio
+async def test_extended_inventory_endpoints_and_portfolio_masking(mock_redis):
+    """Test new Always Free 2026 inventory endpoints mask for visitors and unmask for admin."""
+    from app.main import app
+    from app.services.security import create_access_token
+
+    k8s_data = {
+        "clusters": [{"id": "ocid1.cluster.oc1..oke1", "name": "oke-blog-do-zeca", "cluster_type": "BASIC_CLUSTER", "is_free_control_plane": True, "private_endpoint": "10.0.3.11:6443"}],
+        "node_pools": [{"id": "ocid1.nodepool.oc1..np1", "name": "pool-arm-always-free", "node_count": 1, "ocpus_per_node": 2.0, "memory_gb_per_node": 12.0}],
+        "ocir_repositories": [{"id": "ocid1.containerrepo.oc1..r1", "display_name": "app/api", "image_count": 2, "size_mb": 45.0}],
+    }
+    storage_ext = {
+        "volume_backups": [{"id": "ocid1.volumebackup.oc1..b1", "display_name": "nfs-bkp", "backup_type": "block", "size_in_gbs": 50}],
+        "buckets": [{"name": "tfstate-bucket", "storage_tier": "Standard", "approximate_size_gb": 0.01, "approximate_count": 5}],
+    }
+    db_ext = {
+        "nosql_tables": [{"id": "ocid1.nosqltable.oc1..t1", "name": "events_tbl", "max_storage_in_gbs": 25}],
+        "mysql_systems": [],
+    }
+    sec_ext = {
+        "vaults": [{"id": "ocid1.vault.oc1..v1", "display_name": "prod-vault", "vault_type": "DEFAULT"}],
+        "secrets": [{"id": "ocid1.vaultsecret.oc1..s1", "secret_name": "db-password"}],
+        "certificates": [],
+        "alarms": [],
+        "notification_topics": [],
+    }
+
+    await mock_redis.set("oci:free_tier:kubernetes", json.dumps(k8s_data))
+    await mock_redis.set("oci:free_tier:storage_extras", json.dumps(storage_ext))
+    await mock_redis.set("oci:free_tier:database_extras", json.dumps(db_ext))
+    await mock_redis.set("oci:free_tier:security_extras", json.dumps(sec_ext))
+
+    token = create_access_token({"sub": "admin"})
+    with patch("app.services.cache.get_redis_client", return_value=mock_redis):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            # Kubernetes
+            g_k8s = await ac.get("/api/v1/kubernetes/inventory")
+            assert g_k8s.status_code == 200
+            assert "***" in g_k8s.json()["clusters"][0]["name"]
+            assert g_k8s.json()["clusters"][0]["private_endpoint"] == "***.***.***.***:6443"
+
+            a_k8s = await ac.get("/api/v1/kubernetes/inventory", headers={"Authorization": f"Bearer {token}"})
+            assert a_k8s.status_code == 200
+            assert a_k8s.json()["clusters"][0]["name"] == "oke-blog-do-zeca"
+
+            # Storage extras
+            g_st = await ac.get("/api/v1/storage/extras")
+            assert g_st.status_code == 200
+            assert "***" in g_st.json()["buckets"][0]["name"]
+
+            # Database extras
+            g_db = await ac.get("/api/v1/database/extras")
+            assert g_db.status_code == 200
+            assert "***" in g_db.json()["nosql_tables"][0]["name"]
+
+            # Security extras
+            g_sec = await ac.get("/api/v1/security/inventory")
+            assert g_sec.status_code == 200
+            assert "***" in g_sec.json()["secrets"][0]["secret_name"]
 
 
 

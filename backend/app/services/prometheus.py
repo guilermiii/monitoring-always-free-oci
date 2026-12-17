@@ -51,6 +51,14 @@ OCI_STORAGE_OBJECT_ARCHIVE_GB = Gauge(
     "oci_storage_object_archive_gb",
     "Archive tier Object Storage usage in GB.",
 )
+OCI_STORAGE_OBJECT_TOTAL_GB = Gauge(
+    "oci_storage_object_total_gb",
+    "Combined Object Storage usage (Standard + Infrequent + Archive) in GB.",
+)
+OCI_STORAGE_VOLUME_BACKUPS_COUNT = Gauge(
+    "oci_storage_volume_backups_count",
+    "Number of active Boot and Block Volume backups (Always Free limit: 5).",
+)
 
 # --- OCI Compute Metrics ---
 OCI_COMPUTE_AMPERE_OCPUS_ALLOCATED = Gauge(
@@ -109,6 +117,50 @@ OCI_DATABASE_STORAGE_GB = Gauge(
     "oci_database_storage_gb",
     "Total storage allocated to Autonomous Databases in GB.",
 )
+OCI_DATABASE_NOSQL_TABLES_COUNT = Gauge(
+    "oci_database_nosql_tables_count",
+    "Number of active Oracle NoSQL Database tables (Always Free limit: 3).",
+)
+OCI_DATABASE_MYSQL_INSTANCES_COUNT = Gauge(
+    "oci_database_mysql_instances_count",
+    "Number of active MySQL HeatWave DB Systems (Always Free limit: 1).",
+)
+
+# --- OCI Kubernetes & Containers Metrics ---
+OCI_KUBERNETES_OKE_CLUSTERS_COUNT = Gauge(
+    "oci_kubernetes_oke_clusters_count",
+    "Number of active OKE Kubernetes clusters.",
+)
+OCI_KUBERNETES_OKE_ENHANCED_CLUSTERS_COUNT = Gauge(
+    "oci_kubernetes_oke_enhanced_clusters_count",
+    "Number of active OKE ENHANCED_CLUSTER instances (paid control plane).",
+)
+OCI_KUBERNETES_OCIR_STORAGE_MB = Gauge(
+    "oci_kubernetes_ocir_storage_mb",
+    "Total OCI Container Registry (OCIR) billable storage in MB (Always Free limit: 500 MB).",
+)
+
+# --- OCI Extended Networking & Security Metrics ---
+OCI_NETWORK_GATEWAYS_COUNT = Gauge(
+    "oci_network_gateways_count",
+    "Total active VCN gateways (IGW + NAT GW + Service GW).",
+)
+OCI_NETWORK_BASTIONS_COUNT = Gauge(
+    "oci_network_bastions_count",
+    "Number of active OCI Bastion services (Always Free limit: 2).",
+)
+OCI_NETWORK_IPSEC_CONNECTIONS_COUNT = Gauge(
+    "oci_network_ipsec_connections_count",
+    "Number of active Site-to-Site IPSec VPN connections (Always Free limit: 50).",
+)
+OCI_SECURITY_VAULT_SECRETS_COUNT = Gauge(
+    "oci_security_vault_secrets_count",
+    "Number of active OCI Vault secrets (Always Free limit: 150).",
+)
+OCI_SECURITY_CERTIFICATES_COUNT = Gauge(
+    "oci_security_certificates_count",
+    "Number of active OCI Certificates (Always Free limit: 150).",
+)
 
 # --- OCI API Usage & Collector Status ---
 OCI_API_CALLS_TODAY = Gauge(
@@ -128,10 +180,10 @@ OCI_COLLECTOR_STATUS = Gauge(
     "Status of OCI collector (1 = healthy, 0 = degraded/error).",
 )
 
-# Set static default limits
+# Set static default limits (OCI Always Free 2026)
 OCI_STORAGE_BLOCK_LIMIT_GB.set(200)
-OCI_COMPUTE_AMPERE_OCPUS_LIMIT.set(4.0)
-OCI_COMPUTE_AMPERE_MEMORY_GB_LIMIT.set(24.0)
+OCI_COMPUTE_AMPERE_OCPUS_LIMIT.set(2.0)
+OCI_COMPUTE_AMPERE_MEMORY_GB_LIMIT.set(12.0)
 OCI_COMPUTE_AMD_MICRO_LIMIT.set(2)
 
 
@@ -156,20 +208,27 @@ def update_oci_prometheus_metrics(summary: Union[Dict[str, Any], Any]) -> None:
             OCI_STORAGE_BLOCK_LIMIT_GB.set(block_storage.get("limit_gb", 200))
             OCI_STORAGE_ORPHAN_VOLUMES_COUNT.set(block_storage.get("orphan_volumes_count", 0))
             OCI_STORAGE_ORPHAN_WASTED_GB.set(block_storage.get("orphan_wasted_gb", 0))
+            OCI_STORAGE_VOLUME_BACKUPS_COUNT.set(block_storage.get("volume_backups_count", 0))
 
         object_storage = storage.get("object_storage", {})
         if object_storage:
             OCI_STORAGE_OBJECT_STANDARD_GB.set(object_storage.get("standard_gb", 0.0))
             OCI_STORAGE_OBJECT_ARCHIVE_GB.set(object_storage.get("archive_gb", 0.0))
+            OCI_STORAGE_OBJECT_TOTAL_GB.set(
+                object_storage.get(
+                    "total_gb",
+                    object_storage.get("standard_gb", 0.0) + object_storage.get("archive_gb", 0.0),
+                )
+            )
 
         # Compute
         compute = data.get("compute", {})
         ampere = compute.get("ampere_a1", {})
         if ampere:
             OCI_COMPUTE_AMPERE_OCPUS_ALLOCATED.set(ampere.get("ocpus_allocated", 0.0))
-            OCI_COMPUTE_AMPERE_OCPUS_LIMIT.set(ampere.get("limit_ocpus", 4.0))
+            OCI_COMPUTE_AMPERE_OCPUS_LIMIT.set(ampere.get("limit_ocpus", 2.0))
             OCI_COMPUTE_AMPERE_MEMORY_GB_ALLOCATED.set(ampere.get("memory_gb_allocated", 0.0))
-            OCI_COMPUTE_AMPERE_MEMORY_GB_LIMIT.set(ampere.get("limit_memory_gb", 24.0))
+            OCI_COMPUTE_AMPERE_MEMORY_GB_LIMIT.set(ampere.get("limit_memory_gb", 12.0))
             OCI_COMPUTE_AMPERE_INSTANCES_COUNT.set(ampere.get("instances_count", 0))
 
         amd_micro = compute.get("amd_micro", {})
@@ -190,6 +249,20 @@ def update_oci_prometheus_metrics(summary: Union[Dict[str, Any], Any]) -> None:
                 OCI_NETWORK_UNASSIGNED_IPS_COUNT.set(pub_ip.get("unassigned_reserved_count", 0))
                 OCI_NETWORK_EPHEMERAL_IPS_COUNT.set(pub_ip.get("ephemeral_count", 0))
 
+            bastion_info = networking.get("bastion", {})
+            if bastion_info:
+                OCI_NETWORK_BASTIONS_COUNT.set(bastion_info.get("active_bastions", 0))
+
+            gw_info = networking.get("gateways", {})
+            if gw_info:
+                total_gws = (
+                    gw_info.get("internet_gateways", 0)
+                    + gw_info.get("nat_gateways", 0)
+                    + gw_info.get("service_gateways", 0)
+                )
+                OCI_NETWORK_GATEWAYS_COUNT.set(total_gws)
+                OCI_NETWORK_IPSEC_CONNECTIONS_COUNT.set(gw_info.get("ipsec_connections", 0))
+
         # Database
         db_info = data.get("database", {})
         if db_info:
@@ -197,6 +270,29 @@ def update_oci_prometheus_metrics(summary: Union[Dict[str, Any], Any]) -> None:
             if adb:
                 OCI_DATABASE_AUTONOMOUS_COUNT.set(adb.get("active_count", 0))
                 OCI_DATABASE_STORAGE_GB.set(adb.get("allocated_storage_gb", 0.0))
+            nosql = db_info.get("nosql", {})
+            if nosql:
+                OCI_DATABASE_NOSQL_TABLES_COUNT.set(nosql.get("active_tables", 0))
+            mysql = db_info.get("mysql_heatwave", {})
+            if mysql:
+                OCI_DATABASE_MYSQL_INSTANCES_COUNT.set(mysql.get("active_instances", 0))
+
+        # Kubernetes & Containers
+        k8s_info = data.get("kubernetes", {})
+        if k8s_info:
+            OCI_KUBERNETES_OKE_CLUSTERS_COUNT.set(k8s_info.get("oke_clusters_count", 0))
+            OCI_KUBERNETES_OKE_ENHANCED_CLUSTERS_COUNT.set(k8s_info.get("enhanced_clusters_count", 0))
+            OCI_KUBERNETES_OCIR_STORAGE_MB.set(k8s_info.get("ocir_storage_mb", 0.0))
+
+        # Security & Extras
+        sec_info = data.get("security_extras", {})
+        if sec_info:
+            vault = sec_info.get("vault", {})
+            if vault:
+                OCI_SECURITY_VAULT_SECRETS_COUNT.set(vault.get("secrets_count", 0))
+            certs = sec_info.get("certificates", {})
+            if certs:
+                OCI_SECURITY_CERTIFICATES_COUNT.set(certs.get("certificates_count", 0))
 
         # API Usage
         api_usage = data.get("api_usage", {})
