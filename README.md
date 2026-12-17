@@ -7,7 +7,7 @@
 [![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-E6522C.svg?logo=prometheus&logoColor=white)](https://prometheus.io)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-Ready-326CE5.svg?logo=kubernetes&logoColor=white)](https://kubernetes.io)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg?logo=docker&logoColor=white)](https://www.docker.com)
-[![Tests](https://img.shields.io/badge/Tests-53%20Passed-success.svg?logo=pytest&logoColor=white)](backend/tests/)
+[![Tests](https://img.shields.io/badge/Tests-57%20Passed-success.svg?logo=pytest&logoColor=white)](backend/tests/)
 
 Dashboard moderno, responsivo e conteinerizado para monitoramento em tempo real e projetado dos recursos do plano **Always Free** da **Oracle Cloud Infrastructure (OCI)**. Previne cobranças acidentais, calcula a taxa de queima mensal (*burn-rate*), audita chamadas de API contra limites de cota, identifica **recursos órfãos** (discos desvinculados e IPs fixos desalocados), possui **Modo Portfólio (Privacy Mode) com anonimização ativa**, **Autenticação Administrativa Única** e oferece **observabilidade nativa para Prometheus e Kubernetes** (Liveness, Readiness, Startup Probes e Swagger/OpenAPI 100% tipado).
 
@@ -20,23 +20,26 @@ Dashboard moderno, responsivo e conteinerizado para monitoramento em tempo real 
 * **Detecção Automática de Discos Órfãos:** Alerta com destaque visual quando há volumes sem nenhuma máquina ativa vinculada, calculando exatamente a quantidade de GB e cota desperdiçada.
 * Filtra e desconsidera volumes no estado `TERMINATED` para evitar falsos positivos de cota.
 
-### 2. Compute Ampere A1 (Arm) & AMD Micro
-* Monitora alocação combinada de até **4 OCPUs** e **24 GB de memória RAM** nas instâncias Ampere A1.
-* Rastreia o consumo acumulado e projetado no mês (limites de 3.000 OCPU-horas e 18.000 GB-horas).
-* Contabiliza instâncias `VM.Standard.E2.1.Micro` ativas (limite de 2 simultâneas).
+### 2. Compute Ampere A1 (Arm) & AMD Micro (Padrão Always Free 2026)
+* Monitora alocação combinada de até **2 OCPUs** e **12 GB de memória RAM** nas instâncias Ampere A1 (`VM.Standard.A1.Flex`).
+* Rastreia o consumo acumulado e projetado no mês (limites de **1.500 OCPU-horas** e **9.000 GB-horas**).
+* Contabiliza instâncias `VM.Standard.E2.1.Micro` ativas (limite de 2 simultâneas — 1/8 OCPU / 1 GB cada).
+* **Kubernetes OKE & OCIR:** Monitora clusters OKE (`BASIC_CLUSTER` gratuito $0 vs. alerta se `ENHANCED_CLUSTER`), Node Pools e Container Registry (OCIR — até 500 MB gratuitos).
 
-### 3. Armazenamento de Objetos (Object Storage)
-* Agrega volumes de buckets nos tiers **Standard** (10 GB) e **Arquivo/Infrequente** (10 GB).
+### 3. Armazenamento de Objetos & Volume Backups
+* Agrega volumes de buckets nos tiers **Standard**, **Infrequent Access** e **Archive** sobre o teto combinado de **20 GB** (+ inventário de buckets).
+* Monitora **Volume Backups** (Boot + Block) sobre a cota de **5 backups gratuitos**.
 
 ### 4. Rede & Conectividade Always Free
-* **VCNs (Virtual Cloud Networks):** Rastreia até 2 VCNs gratuitas e suas respectivas sub-redes IPv4/IPv6.
+* **VCNs, Subnets & Gateways:** Rastreia até 2 VCNs gratuitas, Subnets IPv4/IPv6 e Gateways (**IGW**, **NAT GW** e **Service GW**).
 * **IPs Públicos (Reservados & Efêmeros):** Monitora a cota de 1 IP reservado gratuito e emite alerta de **IP Fixo Órfão/Ocioso** caso exista IP estático desvinculado de qualquer VNIC.
-* **Load Balancers:** Monitora 1 Flexible Load Balancer (10 Mbps) e 1 Network Load Balancer (NLB).
-* **OCI Bastion:** Rastreia até 2 instâncias do serviço gerenciado de Bastion para acesso seguro.
+* **Load Balancers:** Monitora 1 Flexible Load Balancer (10 Mbps) e 1 Network Load Balancer (NLB), com alerta de conformidade caso algum LB seja criado com shape pago (ex.: default `100Mbps` do OKE CCM).
+* **OCI Bastion & Site-to-Site VPN:** Rastreia até 2 instâncias do serviço gerenciado de Bastion e até 50 conexões IPSec VPN gratuitas.
 
-### 5. Bancos de Dados Always Free (Autonomous Database)
-* Monitora até 2 instâncias autônomas (ATP, ADW, JSON, APEX) e soma de armazenamento de até 40 GB.
-* Exibe workload type, storage alocado e estado de ciclo de vida (`AVAILABLE`, `STOPPED`, etc.).
+### 5. Bancos de Dados, Segurança & Catálogo Always Free
+* **Bancos de Dados:** Autonomous Database (2 DBs / 40 GB), **Oracle NoSQL Database** (3 tabelas / 25 GB cada) e **MySQL HeatWave** (1 instância / 50 GB).
+* **Segurança & Extras:** **OCI Vault** (20 versões HSM + 150 secrets), **OCI Certificates** (5 CAs / 150 certificados) e **Monitoring Alarms / ONS Notifications**.
+* **Catálogo Consolidado Always Free:** Visão unificada no dashboard diferenciando recursos **Provisionados** vs. **Não Provisionados (Disponíveis)** com filtro rápido.
 
 ### 6. Rastreamento de Chamadas de API OCI & Cota Diária 🛡️
 * **Contador de API em Tempo Real:** Mede com precisão cada chamada realizada aos SDKs da OCI durante as varreduras.
@@ -112,9 +115,9 @@ O endpoint `GET /metrics` implementa a especificação oficial do **Prometheus (
 | `oci_storage_object_standard_gb` | Gauge | Uso de Object Storage Standard em GB |
 | `oci_storage_object_archive_gb` | Gauge | Uso de Object Storage Archive em GB |
 | `oci_compute_ampere_ocpus_allocated` | Gauge | Total de OCPUs alocadas em instâncias Ampere A1 (Arm) |
-| `oci_compute_ampere_ocpus_limit` | Gauge | Limite de OCPUs Ampere A1 (4.0 OCPUs) |
+| `oci_compute_ampere_ocpus_limit` | Gauge | Limite de OCPUs Ampere A1 (2.0 OCPUs — Padrão 2026) |
 | `oci_compute_ampere_memory_gb_allocated` | Gauge | Memória RAM alocada em instâncias Ampere A1 em GB |
-| `oci_compute_ampere_memory_gb_limit` | Gauge | Limite de memória Ampere A1 (24 GB) |
+| `oci_compute_ampere_memory_gb_limit` | Gauge | Limite de memória Ampere A1 (12 GB — Padrão 2026) |
 | `oci_compute_ampere_instances_count` | Gauge | Número de instâncias Ampere A1 ativas |
 | `oci_compute_amd_micro_instances` | Gauge | Número de instâncias AMD E2.1.Micro ativas (limite: 2) |
 | `oci_network_vcns_count` | Gauge | Número de Virtual Cloud Networks (VCNs) ativas |
@@ -300,8 +303,8 @@ Para personalizações locais e no cluster, consulte:
 | `ADMIN_USERNAME` | `admin` | Nome de usuário para login administrativo no dashboard |
 | `ADMIN_PASSWORD_HASH` | (vazio) | Hash Bcrypt da senha de administrador (gerado com bcrypt) |
 | `JWT_SECRET_KEY` | (chave padrão) | Segredo para assinatura de tokens JWT de sessão (mínimo 64 hexadecimais) |
-| `REFRESH_INTERVAL_SECONDS` | `600` (10 min) | Intervalo entre varreduras automáticas da OCI em background |
-| `CACHE_TTL_SECONDS` | `900` (15 min) | Tempo de expiração (TTL) das chaves de métricas no Redis |
+| `REFRESH_INTERVAL_SECONDS` | `1200` (20 min) | Intervalo entre varreduras automáticas da OCI em background |
+| `CACHE_TTL_SECONDS` | `1800` (30 min) | Tempo de expiração (TTL) das chaves de métricas no Redis |
 | `REDIS_URL` | `redis://redis:6379/0` | String de conexão para o Redis interno |
 | `OCI_CONFIG_FILE` | `/secrets/oci/config` | Caminho do arquivo de configuração do OCI SDK |
 | `OCI_CONFIG_PROFILE` | `DEFAULT` | Perfil do OCI config a ser utilizado |
@@ -348,7 +351,7 @@ docker compose down
 O projeto adota **Test-Driven Development (TDD)** com mocks abrangentes para permitir execução ágil sem depender da infraestrutura externa da Oracle:
 
 ```bash
-# Executar todos os testes unitários (53 testes cobrindo collector, api, cache, auth, rate limiting e observabilidade)
+# Executar todos os testes unitários (57 testes cobrindo collector, api, cache, auth, rate limiting e observabilidade)
 .venv/bin/pytest backend/tests/ -v
 
 # Executar testes End-to-End contra a stack conteinerizada
