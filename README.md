@@ -74,46 +74,9 @@ Dashboard moderno, responsivo e conteinerizado para monitoramento em tempo real 
 
 ## 🏛️ Arquitetura do Sistema
 
-```mermaid
-flowchart TD
-    subgraph K8S["Kubernetes Cluster & Observability"]
-        PROM["Prometheus Server"] -->|Scrape GET /metrics| FastAPI_Backend
-        K_LIVE["Kubelet (Liveness)"] -->|GET /livez| FastAPI_Backend
-        K_READY["Kubelet (Readiness)"] -->|GET /readyz| FastAPI_Backend
-        K_START["Kubelet (Startup)"] -->|GET /startupz| FastAPI_Backend
-    end
-
-    subgraph OCI["Oracle Cloud Infrastructure"]
-        O1["Compute & Storage APIs"]
-        O2["Networking & IP APIs"]
-        O3["Database APIs"]
-    end
-
-    subgraph FastAPI_Backend["Backend (FastAPI & Async Worker)"]
-        W["Background Worker (10 min)"]
-        C["OCI Collector (SDK)"]
-        R["REST API Routers (/api/v1/*)"]
-        P["Observability Router (/metrics, /livez, /readyz, /startupz)"]
-        W -->|Executa varredura| C
-        C -->|Consulta recursos & conta chamadas| OCI
-    end
-
-    subgraph Cache["Cache & Estado"]
-        RD[("Redis 7 (In-Memory)")]
-        C -->|Salva inventários & cota diária| RD
-        R -->|Leituras <3ms| RD
-        P -->|Verifica saúde e gauges| RD
-    end
-
-    subgraph Web["Nginx & Frontend"]
-        NX["Nginx Reverse Proxy (:3000)"]
-        FE["React 18 SPA (Dashboard + Abas)"]
-        NX -->|Proxy /api/, /metrics, probes| FastAPI_Backend
-        NX -->|Serve estáticos| FE
-    end
-
-    FE -->|Forçar Coleta (POST /refresh)| NX
-```
+<p align="center">
+  <img src="assets/architecture.svg" alt="Arquitetura do OCI Always Free Monitor — React 18, Nginx, FastAPI, Redis 7 Stale-While-Revalidate e OCI APIs" width="100%">
+</p>
 
 ---
 
