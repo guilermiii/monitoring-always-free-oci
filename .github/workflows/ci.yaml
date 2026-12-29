@@ -248,7 +248,7 @@ jobs:
 
       # --- Upload SARIF to GitHub Security Tab ---
       - name: Upload Backend SARIF to GitHub Security Tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         continue-on-error: true
         with:
@@ -256,7 +256,7 @@ jobs:
           category: 'trivy-backend'
 
       - name: Upload Frontend SARIF to GitHub Security Tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         continue-on-error: true
         with:
